@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -22,6 +22,17 @@ jobs:
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Add private framework stubs
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks "$HOME/theos-sdks"
+          cd "$HOME/theos-sdks"
+          git sparse-checkout set --no-cone \
+            'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/MobileIcons.framework' \
+            'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/Preferences.framework'
+          PF="iPhoneOS16.5.sdk/System/Library/PrivateFrameworks"
+          cp -R "$PF/MobileIcons.framework" "$HOME/theos/vendor/lib/"
+          cp -R "$PF/Preferences.framework" "$HOME/theos/vendor/lib/"
 
       - name: Build
         run: gmake package FINALPACKAGE=1
