@@ -31,9 +31,11 @@ jobs:
             'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/MobileIcons.framework' \
             'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/Preferences.framework'
           PF="iPhoneOS16.5.sdk/System/Library/PrivateFrameworks"
-          cp -R "$PF/MobileIcons.framework" "$HOME/theos/vendor/lib/"
-          cp -R "$PF/Preferences.framework" "$HOME/theos/vendor/lib/"
-
+          DEST="$HOME/theos/vendor/lib/iphone/rootless"
+          mkdir -p "$DEST"
+          cp -R "$PF/MobileIcons.framework" "$DEST/"
+          cp -R "$PF/Preferences.framework" "$DEST/"
+          ls "$DEST"
       - name: Build
         run: gmake package FINALPACKAGE=1
 
