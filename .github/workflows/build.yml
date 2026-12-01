@@ -37,7 +37,8 @@ jobs:
           cp -R "$PF/Preferences.framework" "$DEST/"
 
       - name: Skip developer SDK generation
-        run: sed -i '' 's/^before-package:: sdk/# before-package:: sdk/' Makefile
+        run: |
+          sed -i "" "s/^before-package:: sdk/# before-package:: sdk/" Makefile
 
       - name: Build
         run: gmake package FINALPACKAGE=1
