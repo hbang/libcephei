@@ -1,86 +1,49 @@
-name: Building the assets
+name: Build
 
 on:
   push:
-    branches: [ release ]
+    branches: [main]
   workflow_dispatch:
-
-env:
-  FINALPACKAGE: 1
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
 
 jobs:
   build:
-    runs-on: macos-latest
-
-    strategy:
-      matrix:
-        scheme: ['', 'rootless', 'roothide']
-
+    runs-on: macos-15
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Install dependencies
-      run: |
-        brew install ldid-procursus p7zip make
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest
 
-    - name: Checkout roothide/theos
-      uses: actions/checkout@v4
-      with:
-        repository: roothide/theos
-        path: theos-roothide
-        submodules: recursive
+      - name: Install dependencies
+        run: brew install ldid dpkg make xz
 
-    - name: Install iOS SDKs
-      run: |
-        export THEOS=$GITHUB_WORKSPACE/theos-roothide
-        cd theos-roothide
-        ./bin/install-sdk iPhoneOS16.5
-        ./bin/install-sdk iPhoneOS14.5
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
-    - name: Build package (${{ matrix.scheme || 'default' }})
-      run: |
-        export THEOS=$GITHUB_WORKSPACE/theos-roothide
-        THEOS_PACKAGE_SCHEME=${{ matrix.scheme }} FINALPACKAGE=1 gmake clean package
+      - name: Add private framework stubs
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks "$HOME/theos-sdks"
+          cd "$HOME/theos-sdks"
+          git sparse-checkout set --no-cone \
+            'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/MobileIcons.framework' \
+            'iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/Preferences.framework'
+          PF="iPhoneOS16.5.sdk/System/Library/PrivateFrameworks"
+          DEST="$HOME/theos/vendor/lib/iphone/rootless"
+          mkdir -p "$DEST"
+          cp -R "$PF/MobileIcons.framework" "$DEST/"
+          cp -R "$PF/Preferences.framework" "$DEST/"
 
-    - name: Upload package
-      uses: actions/upload-artifact@v4
-      with:
-        name: packages-${{ matrix.scheme || 'default' }}
-        path: packages/*.deb
-        if-no-files-found: warn
+      - name: Skip developer SDK generation
+        run: sed -i '' 's/^before-package:: sdk/# before-package:: sdk/' Makefile
 
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
-    needs: build
-    runs-on: macos-latest
+      - name: Build
+        run: gmake package FINALPACKAGE=1
 
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
-    - name: Download all package artifacts
-      uses: actions/download-artifact@v4
-      with:
-        pattern: packages-*
-        path: release-packages
-        merge-multiple: true
-
-    - name: Create release tag
-      id: tag
-      run: |
-        PACKAGE_VERSION=$(grep 'PACKAGE_VERSION' Makefile | cut -d' ' -f4)
-        echo "tag_name=v$PACKAGE_VERSION" >> $GITHUB_OUTPUT
-
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
-      with:
-        tag_name: ${{ steps.tag.outputs.tag_name }}
-        name: Release ${{ steps.tag.outputs.tag_name }}
-        files: release-packages/**/*
-        draft: false
-        prerelease: false
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: libcephei-deb
+          path: packages/*.deb
